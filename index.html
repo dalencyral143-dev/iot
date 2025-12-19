@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Servo Door Control</title>
+
+  <style>
+    :root{
+      --bg1:#0b1220;
+      --bg2:#121a2d;
+      --card:#0f172a;
+      --text:#e5e7eb;
+      --muted:#94a3b8;
+      --border:rgba(255,255,255,.08);
+      --shadow: 0 20px 40px rgba(0,0,0,.45);
+      --ok:#22c55e;
+      --warn:#f59e0b;
+      --danger:#ef4444;
+    }
+
+    *{ box-sizing:border-box; }
+    body{
+      margin:0;
+      min-height:100svh;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial;
+      color:var(--text);
+      background: radial-gradient(1200px 800px at 20% 0%, #1d2a4a 0%, transparent 55%),
+                  radial-gradient(900px 700px at 90% 10%, #2a1d4a 0%, transparent 50%),
+                  linear-gradient(180deg, var(--bg1), var(--bg2));
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:16px;
+    }
+
+    .app{
+      width:min(560px, 100%);
+      background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+      border:1px solid var(--border);
+      border-radius:20px;
+      box-shadow: var(--shadow);
+      overflow:hidden;
+      backdrop-filter: blur(10px);
+    }
+
+    header{
+      padding:18px 18px 12px;
+      display:flex;
+      gap:12px;
+      align-items:center;
+      justify-content:space-between;
+    }
+    .title{
+      display:flex;
+      flex-direction:column;
+      gap:4px;
+    }
+    h1{
+      margin:0;
+      font-size:18px;
+      letter-spacing:.2px;
+    }
+    .sub{
+      margin:0;
+      color:var(--muted);
+      font-size:13px;
+    }
+
+    .pill{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      padding:8px 10px;
+      border-radius:999px;
+      border:1px solid var(--border);
+      background:rgba(0,0,0,.25);
+      font-size:12px;
+      color:var(--muted);
+      white-space:nowrap;
+    }
+    .dot{
+      width:9px;
+      height:9px;
+      border-radius:50%;
+      background:var(--warn);
+      box-shadow: 0 0 0 4px rgba(245,158,11,.12);
+    }
+    .dot.ok{
+      background:var(--ok);
+      box-shadow: 0 0 0 4px rgba(34,197,94,.14);
+    }
+    .dot.bad{
+      background:var(--danger);
+      box-shadow: 0 0 0 4px rgba(239,68,68,.12);
+    }
+
+    main{ padding: 0 18px 18px; }
+
+    .card{
+      background: rgba(15,23,42,.55);
+      border:1px solid var(--border);
+      border-radius:16px;
+      padding:16px;
+    }
+
+    .big-status{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+      margin-bottom:14px;
+    }
+    .state{
+      font-size:16px;
+      margin:0;
+      font-weight:700;
+    }
+    .hint{
+      margin:0;
+      font-size:12px;
+      color:var(--muted);
+    }
+
+    .controls{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap:12px;
+      margin-top:12px;
+    }
+
+    button{
+      appearance:none;
+      border:none;
+      border-radius:16px;
+      padding:16px 14px;
+      font-size:16px;
+      font-weight:800;
+      letter-spacing:.2px;
+      color:var(--text);
+      cursor:pointer;
+      transition: transform .08s ease, filter .2s ease, opacity .2s ease;
+      touch-action: manipulation;
+      min-height:56px;
+    }
+    button:active{ transform: scale(.98); }
+    button:disabled{ opacity:.55; cursor:not-allowed; }
+
+    .btn-open{
+      background: linear-gradient(135deg, rgba(34,197,94,.95), rgba(16,185,129,.9));
+      box-shadow: 0 10px 30px rgba(34,197,94,.18);
+    }
+    .btn-close{
+      background: linear-gradient(135deg, rgba(239,68,68,.95), rgba(244,63,94,.9));
+      box-shadow: 0 10px 30px rgba(239,68,68,.18);
+    }
+
+    .row{
+      display:flex;
+      gap:10px;
+      align-items:center;
+      justify-content:space-between;
+      flex-wrap:wrap;
+      margin-top:14px;
+    }
+    .mini{
+      display:flex;
+      gap:10px;
+      align-items:center;
+      color:var(--muted);
+      font-size:12px;
+    }
+
+    .toast{
+      margin-top:12px;
+      padding:10px 12px;
+      border-radius:12px;
+      border:1px solid var(--border);
+      background:rgba(0,0,0,.22);
+      color:var(--muted);
+      font-size:12px;
+      display:none;
+    }
+    .toast.show{ display:block; }
+
+    /* extra comfy on phones */
+    @media (max-width: 420px){
+      header{ padding:16px 14px 10px; }
+      main{ padding: 0 14px 14px; }
+      .controls{ grid-template-columns: 1fr; }
+      button{ min-height:60px; font-size:17px; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+    <header>
+      <div class="title">
+        <h1>Servo Door Control</h1>
+        <p class="sub">Tap a button to set <code>/servo</code> in Firebase RTDB</p>
+      </div>
+
+      <div class="pill" id="connPill" title="Connection status">
+        <span class="dot" id="connDot"></span>
+        <span id="connText">Connecting…</span>
+      </div>
+    </header>
+
+    <main>
+      <div class="card">
+        <div class="big-status">
+          <div>
+            <p class="state" id="doorState">Door: —</p>
+            <p class="hint" id="lastUpdate">Last update: —</p>
+          </div>
+          <div class="pill" id="valuePill" title="Current /servo value">
+            <span class="dot" id="valDot"></span>
+            <span id="valText">/servo: —</span>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button class="btn-open" id="btnOpen" onclick="openDoor()">OPEN</button>
+          <button class="btn-close" id="btnClose" onclick="closeDoor()">CLOSE</button>
+        </div>
+
+        <div class="row">
+          <div class="mini">
+            <span>Tip:</span>
+            <span>Keep this page open to see live status.</span>
+          </div>
+          <div class="mini">
+            <span id="netInfo">—</span>
+          </div>
+        </div>
+
+        <div class="toast" id="toast"></div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
+    import {
+      getDatabase,
+      ref,
+      set,
+      onValue,
+      onDisconnect
+    } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCT0ne0GpDTJZOpBGlB2FGYrOTgDWFn8bk",
+      authDomain: "servo-f9d0c.firebaseapp.com",
+      databaseURL: "https://servo-f9d0c-default-rtdb.firebaseio.com",
+      projectId: "servo-f9d0c",
+      storageBucket: "servo-f9d0c.firebasestorage.app",
+      messagingSenderId: "218201839092",
+      appId: "1:218201839092:web:3767d199fc2d4d532915a1"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    const $ = (id) => document.getElementById(id);
+    const connDot = $("connDot");
+    const connText = $("connText");
+    const toast = $("toast");
+
+    const doorState = $("doorState");
+    const lastUpdate = $("lastUpdate");
+    const valDot = $("valDot");
+    const valText = $("valText");
+
+    const btnOpen = $("btnOpen");
+    const btnClose = $("btnClose");
+
+    function showToast(msg){
+      toast.textContent = msg;
+      toast.classList.add("show");
+      clearTimeout(window.__t);
+      window.__t = setTimeout(()=>toast.classList.remove("show"), 2200);
+    }
+
+    // Optional network info
+    const net = navigator.connection?.effectiveType;
+    $("netInfo").textContent = net ? `Network: ${net}` : `Network: online`;
+
+    // Presence/connection indicator (special path: .info/connected)
+    const connectedRef = ref(db, ".info/connected");
+    onValue(connectedRef, (snap) => {
+      const ok = snap.val() === true;
+      connDot.className = "dot " + (ok ? "ok" : "bad");
+      connText.textContent = ok ? "Online" : "Offline";
+      btnOpen.disabled = !ok;
+      btnClose.disabled = !ok;
+    });
+
+    // Live read of /servo to show current state
+    const servoRef = ref(db, "servo");
+    onValue(servoRef, (snap) => {
+      const v = snap.val();
+      valText.textContent = `/servo: ${v ?? "—"}`;
+
+      if (v === 1) {
+        doorState.textContent = "Door: OPEN";
+        valDot.className = "dot ok";
+      } else if (v === 0) {
+        doorState.textContent = "Door: CLOSED";
+        valDot.className = "dot bad";
+      } else {
+        doorState.textContent = "Door: —";
+        valDot.className = "dot";
+      }
+
+      const now = new Date();
+      lastUpdate.textContent = "Last update: " + now.toLocaleString();
+    });
+
+    // Expose functions to buttons
+    window.openDoor = async function(){
+      try{
+        await set(ref(db, "servo"), 1);
+        showToast("✅ Sent: OPEN");
+      }catch(e){
+        showToast("❌ Failed to write (check rules): " + e.message);
+      }
+    };
+
+    window.closeDoor = async function(){
+      try{
+        await set(ref(db, "servo"), 0);
+        showToast("✅ Sent: CLOSE");
+      }catch(e){
+        showToast("❌ Failed to write (check rules): " + e.message);
+      }
+    };
+  </script>
+</body>
+</html>
